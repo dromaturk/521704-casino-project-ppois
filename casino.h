@@ -16,3 +16,7 @@ const PayTable PAY[RISK_COUNT] = {
 };
 
 void chooseRisk(Game& g);
+void fixBet(Game& g);
+void changeBet(Game& g);
+void slotSingle(mt19937& rng, Game& g);
+void slotSeries(mt19937& rng, Game& g);
