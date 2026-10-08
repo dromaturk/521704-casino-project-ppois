@@ -56,6 +56,23 @@ bool has(const Game& g, int i) {
     return g.owns[i] && g.pawnDays[i] == 0;
 }
 
+bool hasAny(const Game& g, initializer_list<int> list) {
+    for (int i : list)
+        if (has(g, i)) return true;
+    return false;
+}
+
+int statusLevel(const Game& g) {
+    bool home = hasAny(g, { 18, 19, 21, 23, 25, 26 });
+    bool flat = hasAny(g, { 19, 21, 23, 25, 26 });
+    bool car = hasAny(g, { 15, 16, 17, 22 });
+    bool luxury = hasAny(g, { 22, 24, 27, 28, 29 });
+    if (flat && luxury) return 3;
+    if (home && car) return 2;
+    if (home || car || hasAny(g, { 12, 13, 14 })) return 1;
+    return 0;
+}
+
 long long assetsValue(const Game& g) {
     long long total = 0;
     for (int i = 0; i < ITEM_COUNT; ++i)
