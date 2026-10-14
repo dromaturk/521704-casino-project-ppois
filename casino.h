@@ -20,3 +20,4 @@ void fixBet(Game& g);
 void changeBet(Game& g);
 void slotSingle(mt19937& rng, Game& g);
 void slotSeries(mt19937& rng, Game& g);
+void rouletteMode(mt19937& rng, Game& g);
