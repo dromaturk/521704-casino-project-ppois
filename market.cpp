@@ -1,6 +1,11 @@
 ﻿#include "market.h"
 
 const int SELL_PERCENT = 60;      // продажа: 60% от рыночной цены
+const int PAWN_PERCENT = 50;      // ломбард даёт 50% рыночной цены
+
+const int PAWN_FEE = 20;          // выкуп на 20% дороже
+
+const int PAWN_DAYS = 7;          // срок выкупа
 
 // ---------- Имущество ----------
 struct Item {
@@ -146,5 +151,53 @@ void market(Game& g) {
                 saveGame(g);
             }
         }
+    }
+}
+
+// ---------- Ломбард ----------
+void pawnShop(Game& g) {
+    while (true) {
+        cout << "\n============== ЛОМБАРД ==============\n";
+        cout << "Монет: " << g.coins << " | выкуп на " << PAWN_FEE
+            << "% дороже, срок " << PAWN_DAYS << " дней\n";
+        cout << "1. Заложить\n2. Выкупить\n0. Назад\n";
+        int a = readInt("Выбор: ", 0, 2);
+        if (a == 0) return;
+
+        bool any = false;
+        for (int i = 0; i < ITEM_COUNT; ++i) {
+            if (a == 1 && has(g, i)) {
+                long long sum = marketPrice(g, i) * PAWN_PERCENT / 100;
+                cout << i + 1 << ". " << ITEMS[i].name << " | дадут: " << sum << "\n";
+                any = true;
+            }
+            else if (a == 2 && g.pawnDays[i] > 0) {
+                cout << i + 1 << ". " << ITEMS[i].name << " | выкуп: " << g.pawnCost[i]
+                    << " | осталось дней: " << g.pawnDays[i] << "\n";
+                any = true;
+            }
+        }
+        if (!any) { cout << "Нечего.\n"; continue; }
+        int choice = readInt("Номер (0 - назад): ", 0, ITEM_COUNT);
+        if (choice == 0) continue;
+        int i = choice - 1;
+
+        if (a == 1) {
+            if (!has(g, i)) { cout << "Эту вещь заложить нельзя.\n"; continue; }
+            long long sum = marketPrice(g, i) * PAWN_PERCENT / 100;
+            g.coins += sum;
+            g.pawnCost[i] = sum * (100 + PAWN_FEE) / 100;
+            g.pawnDays[i] = PAWN_DAYS;
+            cout << "Заложено за " << sum << ".\n";
+        }
+        else {
+            if (g.pawnDays[i] == 0) { cout << "Этой вещи нет в ломбарде.\n"; continue; }
+            if (g.coins < g.pawnCost[i]) { cout << "Не хватает монет.\n"; continue; }
+            g.coins -= g.pawnCost[i];
+            g.pawnCost[i] = 0;
+            g.pawnDays[i] = 0;
+            cout << "Выкуплено: " << ITEMS[i].name << "\n";
+        }
+        saveGame(g);
     }
 }

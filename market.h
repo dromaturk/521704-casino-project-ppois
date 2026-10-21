@@ -20,3 +20,4 @@ const Status STATUS[4] = {
 const long long SALARY = 30;      // оплата одной смены
 void market(Game& g);
 int statusLevel(const Game& g);
+void pawnShop(Game& g);
