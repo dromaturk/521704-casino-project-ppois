@@ -21,3 +21,6 @@ const long long SALARY = 30;      // оплата одной смены
 void market(Game& g);
 int statusLevel(const Game& g);
 void pawnShop(Game& g);
+void bank(Game& g);
+void endDay(mt19937& rng, Game& g);
+void countBet(mt19937& rng, Game& g);

@@ -6,6 +6,9 @@ const int PAWN_PERCENT = 50;      // ломбард даёт 50% рыночно�
 const int PAWN_FEE = 20;          // выкуп на 20% дороже
 
 const int PAWN_DAYS = 7;          // срок выкупа
+const int FINE_PERCENT = 10;      // штраф за просрочку, % от платежа
+
+const int MAX_MISSED = 3;         // после стольких просрочек - коллекторы
 
 // ---------- Имущество ----------
 struct Item {
@@ -46,6 +49,7 @@ const Item ITEMS[] = {
     {"Остров", 500000}
 };
 static_assert(sizeof(ITEMS) / sizeof(ITEMS[0]) == ITEM_COUNT, "ITEM_COUNT");
+const int REAL_ESTATE[] = { 14, 18, 19, 21, 23, 25, 26, 29 };
 
 // ---------- Расчёты экономики ----------
 long long marketPrice(const Game& g, int i) {
@@ -200,4 +204,160 @@ void pawnShop(Game& g) {
         }
         saveGame(g);
     }
+}
+
+long long creditLimit(const Game& g) {
+    return STATUS[statusLevel(g)].creditBase + assetsValue(g) / 4;
+}
+
+// ---------- Банк ----------
+void bank(Game& g) {
+    const Status& st = STATUS[statusLevel(g)];
+    cout << "\n============== КРЕДИТ ==============\n";
+    if (g.debt > 0) {
+        cout << "Остаток: " << g.debt << " | платёж в день: " << g.payment
+            << " | просрочек: " << g.missed << "/" << MAX_MISSED << "\n";
+        long long most = min(g.coins, g.debt);
+        if (most == 0) { cout << "Гасить нечем.\n"; return; }
+        long long sum = readLL("Погасить досрочно (0 - назад): ", 0, most);
+        g.coins -= sum;
+        g.debt -= sum;
+        if (g.debt == 0) {
+            g.payment = 0;
+            g.missed = 0;
+            cout << "Кредит закрыт.\n";
+        }
+        saveGame(g);
+        return;
+    }
+    long long limit = creditLimit(g);
+    cout << "Ваш статус: " << st.name << " | лимит: " << limit
+        << " | ставка: " << st.creditRate << "% в день\n";
+    long long sum = readLL("Сумма кредита (0 - назад): ", 0, limit);
+    if (sum == 0) return;
+    cout << "Срок: 1) 5 дней  2) 10 дней  3) 20 дней  0) отмена\n";
+    int c = readInt("Выбор: ", 0, 3);
+    if (c == 0) return;
+    int days = (c == 1) ? 5 : (c == 2) ? 10 : 20;
+    long long total = sum + (sum * st.creditRate * days + 99) / 100;
+    long long payment = (total + days - 1) / days;
+    cout << "Вернуть: " << total << " (по " << payment << " в день)\n";
+    if (readInt("Оформить? 1 - да, 0 - нет: ", 0, 1) == 0) return;
+    g.coins += sum;
+    g.debt = total;
+    g.payment = payment;
+    g.missed = 0;
+    saveGame(g);
+}
+
+// ---------- Смена дня ----------
+void shiftPrice(Game& g, int i, int delta) {
+    g.factor[i] = max(PRICE_MIN, min(g.factor[i] + delta, PRICE_MAX));
+}
+
+void randomEvent(mt19937& rng, Game& g) {
+    if (uniform_int_distribution<int>(1, 100)(rng) > 15) return;
+    switch (uniform_int_distribution<int>(0, 3)(rng)) {
+    case 0:
+        for (int i : REAL_ESTATE) shiftPrice(g, i, 20);
+        cout << "  Новости: бум на рынке недвижимости, цены растут!\n";
+        break;
+    case 1:
+        for (int i : REAL_ESTATE) shiftPrice(g, i, -20);
+        cout << "  Новости: обвал недвижимости, самое время покупать.\n";
+        break;
+    case 2: {
+        int found = uniform_int_distribution<int>(20, 100)(rng);
+        g.coins += found;
+        cout << "  Вы нашли кошелёк: +" << found << " монет.\n";
+        break;
+    }
+    default: {
+        int mine[ITEM_COUNT], n = 0;
+        for (int i = 0; i < ITEM_COUNT; ++i)
+            if (has(g, i)) mine[n++] = i;
+        if (n == 0) return;
+        int i = mine[uniform_int_distribution<int>(0, n - 1)(rng)];
+        long long cost = max(1LL, ITEMS[i].price * 3 / 100);
+        g.coins -= min(cost, g.coins);
+        cout << "  Поломка: " << ITEMS[i].name << ". Ремонт: " << cost << " монет.\n";
+    }
+    }
+}
+
+void collectDebt(Game& g) {
+    while (g.debt > 0) {
+        int best = -1;
+        for (int i = 0; i < ITEM_COUNT; ++i)
+            if (has(g, i) && (best < 0 || sellPrice(g, i) > sellPrice(g, best)))
+                best = i;
+        if (best < 0) break;
+        long long value = sellPrice(g, best);
+        g.owns[best] = false;
+        long long used = min(value, g.debt);
+        g.debt -= used;
+        g.coins += value - used;
+        cout << "  КОЛЛЕКТОРЫ забрали: " << ITEMS[best].name
+            << " (" << value << " монет)\n";
+    }
+    g.missed = 0;
+}
+
+void payCredit(Game& g) {
+    if (g.debt == 0) return;
+    long long due = min(g.payment, g.debt);
+    long long paid = min(due, g.coins);
+    g.coins -= paid;
+    g.debt -= paid;
+    if (paid == due) {
+        cout << "  Платёж по кредиту: -" << paid << " (остаток: " << g.debt << ")\n";
+    }
+    else if (assetsValue(g) == 0) {
+        // брать нечего: штрафы не растут, чтобы не было тупика
+        cout << "  Платёж просрочен. Остаток: " << g.debt << "\n";
+    }
+    else {
+        long long fine = (due * FINE_PERCENT + 99) / 100;
+        g.debt += fine;
+        g.missed++;
+        cout << "  Просрочка " << g.missed << "/" << MAX_MISSED << ", штраф +" << fine << "\n";
+        if (g.missed >= MAX_MISSED) collectDebt(g);
+    }
+    if (g.debt == 0) {
+        g.payment = 0;
+        g.missed = 0;
+        cout << "  Кредит закрыт.\n";
+    }
+}
+
+void tickPawn(Game& g) {
+    for (int i = 0; i < ITEM_COUNT; ++i) {
+        if (g.pawnDays[i] == 0) continue;
+        if (--g.pawnDays[i] == 0) {
+            g.owns[i] = false;
+            g.pawnCost[i] = 0;
+            cout << "  Ломбард: срок вышел, вещь пропала: " << ITEMS[i].name << "\n";
+        }
+        else if (g.pawnDays[i] == 1) {
+            cout << "  Ломбард: последний день выкупить: " << ITEMS[i].name << "\n";
+        }
+    }
+}
+
+void endDay(mt19937& rng, Game& g) {
+    g.betsToday = 0;
+    g.day++;
+    cout << "\n~~~~~~~~ Наступил день " << g.day << " ~~~~~~~~\n";
+
+    tickPawn(g);
+    payCredit(g);
+
+    uniform_int_distribution<int> move(-6, 6);
+    for (int i = 0; i < ITEM_COUNT; ++i) shiftPrice(g, i, move(rng));
+
+    randomEvent(rng, g);
+}
+
+void countBet(mt19937& rng, Game& g) {
+    if (++g.betsToday >= BETS_PER_DAY) endDay(rng, g);
 }
