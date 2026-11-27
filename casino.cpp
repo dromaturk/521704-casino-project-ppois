@@ -2,6 +2,7 @@
 #include <thread>
 #include <chrono>
 #include "casino.h"
+#include "market.h"
 
 // ---------- Слот: математика ----------
 enum Kind { LOSE, PAIR, TRIPLE, MAXWIN };
@@ -50,9 +51,9 @@ void chooseRisk(Game& g) {
 }
 
 // ---------- Ставка и риск ----------
-// Самая большая доступная ставка.
+// Самая большая ставка, доступная по статусу и по деньгам.
 long long betCap(const Game& g) {
-    return g.coins;
+    return min<long long>(g.coins, STATUS[statusLevel(g)].maxBet);
 }
 
 void fixBet(Game& g) {
@@ -68,7 +69,8 @@ void changeBet(Game& g) {
     int n = 0;
     for (int b : BETS)
         if (b <= betCap(g)) n++;
-    cout << "\nТекущая ставка: " << g.bet << "\n";
+    cout << "\nТекущая ставка: " << g.bet << " | лимит по статусу: "
+        << STATUS[statusLevel(g)].maxBet << "\n";
     for (int i = 0; i < n; i++)
         cout << " " << i + 1 << ". " << BETS[i] << "\n";
     cout << " 0. Оставить как есть\n";
@@ -109,6 +111,7 @@ void slotSingle(mt19937& rng, Game& g) {
     if (g.coins < g.bet || g.coins == 0) { cout << "Нет монет на ставку.\n"; return; }
     cout << "\n ";
     playSpin(rng, g, 600);
+    countBet(rng, g);
     saveGame(g);
 }
 
@@ -118,7 +121,7 @@ void slotSeries(mt19937& rng, Game& g) {
     long long result = 0;
     int done = 0;
     for (int i = 1; i <= n; i++) {
-        fixBet(g);
+        fixBet(g);   // статус мог измениться после смены дня
         if (g.coins < g.bet || g.coins == 0) {
             cout << "Не хватает монет: серия остановлена.\n";
             break;
@@ -126,6 +129,7 @@ void slotSeries(mt19937& rng, Game& g) {
         cout << " #" << setw(2) << i << "  ";
         result += playSpin(rng, g, 150).net;
         done++;
+        countBet(rng, g);
     }
     cout << "\nСпинов: " << done << " | результат на слоте: "
         << (result >= 0 ? "+" : "") << result << "\n";
@@ -231,6 +235,7 @@ void rouletteMode(mt19937& rng, Game& g) {
             g.coins -= g.bet;
             cout << "Проигрыш. -" << g.bet << " монет\n";
         }
+        countBet(rng, g);
         saveGame(g);
     }
 }
