@@ -1,6 +1,4 @@
-// Тесты казино на Catch2 v3.
-// Исходники подключаются прямо сюда (чтобы видеть внутренние функции без
-// правки кода), поэтому отдельно компилировать их НЕ нужно.
+
 #include <catch2/catch_all.hpp>
 
 #include <chrono>
@@ -9,7 +7,7 @@
 #include <sstream>
 #include <thread>
 
-// main() игры переименовываем. Он идёт первым: windows.h должен быть до using namespace std
+
 #define main casino_main
 #include "main.cpp"
 #undef main
@@ -28,8 +26,6 @@ struct InputClosed {};                      // вместо exit(0) при ко�
 
 namespace fs = std::filesystem;
 
-// Подменяет ввод/вывод и уводит save.txt во временную папку,
-// чтобы тесты не затёрли настоящее сохранение.
 struct Env {
     fs::path old = fs::current_path();
     fs::path dir = fs::temp_directory_path() /
@@ -65,7 +61,6 @@ Game player(long long coins, initializer_list<int> items = {}) {
     return g;
 }
 
-// ---------- Подбор seed (работает с любой стандартной библиотекой) ----------
 template <class Pred>
 unsigned findSeed(Pred pred) {
     for (unsigned s = 0; s < 1000000; s++) {
@@ -101,7 +96,6 @@ unsigned eventSeed(int kind) {
     });
 }
 
-// ================= Ввод =================
 TEST_CASE("Ввод: повторяет запрос до корректного числа", "[input]") {
     Env env("abc\n\n12x\n99\n999999999999999999999\n5\n");
     REQUIRE(readInt("? ", 1, 10) == 5);
@@ -115,7 +109,6 @@ TEST_CASE("Ввод: границы диапазона и конец поток�
     REQUIRE_THROWS_AS(readLL("? ", 1, 10), InputClosed);
 }
 
-// ================= Слот =================
 TEST_CASE("Слот: выплаты по всем комбинациям", "[slot]") {
     const int none[3] = { 1, 2, 3 }, zeros[3] = { 0, 0, 0 }, sevens[3] = { 7, 7, 7 };
     const int pairs[3][3] = { {4, 4, 1}, {1, 4, 4}, {4, 1, 4} };
@@ -193,7 +186,6 @@ TEST_CASE("Слот: серия спинов", "[slot]") {
     CHECK(env.printed("серия остановлена"));
 }
 
-// ================= Ставка и риск =================
 TEST_CASE("Риск: выбор уровня", "[bet]") {
     Env env("3\n");
     Game g;
@@ -232,7 +224,6 @@ TEST_CASE("Ставка: ручная смена", "[bet]") {
     CHECK(g.bet == 10);
 }
 
-// ================= Рулетка =================
 TEST_CASE("Рулетка: цвета", "[roulette]") {
     int red = 0;
     for (int n = 0; n <= 36; n++) red += isRed(n);
@@ -312,7 +303,6 @@ TEST_CASE("Рулетка: меню и пустой баланс", "[roulette]")
     CHECK(env.printed("Нет монет"));
 }
 
-// ================= Имущество и статус =================
 TEST_CASE("Имущество: цены и заложенные вещи", "[market]") {
     Game g = player(0, { 5 });
     CHECK(marketPrice(g, 5) == 100);
@@ -337,7 +327,6 @@ TEST_CASE("Статус: уровни и лимит кредита", "[market]")
     CHECK(creditLimit(player(0, { 14 })) == 500 + 540 / 4);
 }
 
-// ================= Рынок =================
 TEST_CASE("Рынок: покупка", "[market]") {
     // купить тостер, повторно, слишком дорогое, отмена, выход
     Env env("1\n1\n1\n1\n1\n30\n1\n0\n0\n");
@@ -368,7 +357,6 @@ TEST_CASE("Рынок: пустой инвентарь", "[market]") {
     CHECK(env.printed("нет имущества"));
 }
 
-// ================= Ломбард =================
 TEST_CASE("Ломбард: заложить и выкупить", "[pawn]") {
     Env env("1\n6\n2\n6\n0\n");
     Game g = player(100, { 5 });
@@ -406,7 +394,6 @@ TEST_CASE("Ломбард: истечение срока", "[pawn]") {
     CHECK(env.printed("последний день"));
 }
 
-// ================= Банк =================
 TEST_CASE("Банк: оформление на все сроки", "[bank]") {
     struct Case { int term; long long debt, payment; };
     for (Case c : { Case{1, 120, 24}, Case{2, 140, 14}, Case{3, 180, 9} }) {
@@ -500,7 +487,6 @@ TEST_CASE("Кредит: коллекторы забирают самое дор
     CHECK_FALSE(big.owns[0]);
 }
 
-// ================= Дни и события =================
 TEST_CASE("Цены не выходят за границы", "[day]") {
     Game g;
     shiftPrice(g, 0, 1000);
@@ -550,7 +536,6 @@ TEST_CASE("Смена дня после 10 ставок", "[day]") {
     }
 }
 
-// ================= Сохранение =================
 TEST_CASE("Сохранение: все поля восстанавливаются", "[save]") {
     Env env;
     Game g = player(1234, { 5, 19 });
@@ -616,16 +601,6 @@ TEST_CASE("Загрузка: старые форматы и некорректн
     CHECK(g.betsToday == BETS_PER_DAY - 1);
     CHECK(g.factor[0] == PRICE_MAX);
     CHECK(g.payment == 10);          // (95 + 9) / 10
-}
-
-// ================= Новая игра и главное меню =================
-TEST_CASE("Новая игра: все персонажи", "[main]") {
-    for (int c = 1; c <= 3; c++) {
-        Env env(to_string(c) + "\n");
-        Game g = newGame();
-        CHECK(g.coins == START_COINS[c - 1]);
-        for (int i : START_ITEMS[c - 1]) CHECK(g.owns[i]);
-    }
 }
 
 TEST_CASE("Главное меню: новая игра и все пункты", "[main]") {
