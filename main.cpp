@@ -1,11 +1,11 @@
-﻿#include "game.h"
-#include "casino.h"
-#include "market.h"
-
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
 #endif
+
+#include "game.h"
+#include "casino.h"
+#include "market.h"
 
 // ---------- Новая игра ----------
 Game newGame() {
